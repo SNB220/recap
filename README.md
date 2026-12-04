@@ -14,22 +14,133 @@ external services or runtime dependencies are required.
 - Remove a tag and its notes with a confirmation prompt or `--yes`.
 - Use familiar command aliases (`save`, `notes`, `tags`, `search`, `delete`).
 
-## Install
+## Installation
 
-Run directly from a checkout:
+### Requirements
 
-```console
-python main.py --help
+- Python 3.8 or newer.
+- Git to install directly from GitHub.
+- SQLite is included with Python; Recap has no third-party runtime dependencies.
+
+### Recommended: install `recap` as a global command
+
+Recap uses [pipx](https://pipx.pypa.io/stable/), which installs Python command-line
+apps in isolated environments and makes their commands available in your shell.
+First install pipx for your operating system:
+
+#### Windows (PowerShell)
+
+```powershell
+py -m pip install --user pipx
+py -m pipx ensurepath
 ```
 
-Or install the package in editable mode to use the `recap` command:
+Close and reopen PowerShell so the updated `PATH` is loaded.
+
+#### macOS
+
+With [Homebrew](https://brew.sh/):
 
 ```console
+brew install pipx
+pipx ensurepath
+```
+
+Close and reopen Terminal after `pipx ensurepath`.
+
+#### Linux
+
+On Debian or Ubuntu:
+
+```console
+sudo apt update
+sudo apt install pipx
+pipx ensurepath
+```
+
+On other distributions, install pipx using your distribution's package manager
+or follow the [pipx installation guide](https://pipx.pypa.io/stable/installation/).
+Do not use `sudo pip install`.
+
+#### Install Recap from GitHub
+
+After installing pipx and reopening your terminal, run this on Windows, macOS,
+or Linux:
+
+```console
+pipx install git+https://github.com/SNB220/recap.git
+recap --help
+recap --version
+```
+
+The `recap` command is now available from any directory. To update or uninstall:
+
+```console
+pipx upgrade recap
+pipx uninstall recap
+```
+
+### Run from a clone
+
+If you prefer not to install a global command, clone the repository and run the
+entry point directly.
+
+Windows (PowerShell):
+
+```powershell
+git clone https://github.com/SNB220/recap.git
+Set-Location recap
+py main.py --help
+```
+
+macOS or Linux:
+
+```console
+git clone https://github.com/SNB220/recap.git
+cd recap
+python3 main.py --help
+```
+
+On Windows, `recap.bat` is also provided. Run `.\recap.bat --help` from the
+repository folder; to use it from elsewhere, add the repository folder to your
+user `PATH` and ensure Python is available as `python`.
+
+### Development install
+
+To edit Recap and have the `recap` command use your working copy, create a
+virtual environment in the cloned repository.
+
+Windows (PowerShell):
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
 python -m pip install -e .
 recap --help
 ```
 
-On Windows, `recap.bat` can be used from its folder or added to `PATH`.
+macOS or Linux:
+
+```console
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+recap --help
+```
+
+The command is available while the virtual environment is activated. To leave
+it, run `deactivate`. On Linux distributions that restrict system-wide pip
+installs, use a virtual environment or pipx as shown above.
+
+### Troubleshooting command lookup
+
+If your shell reports that `recap` is not found:
+
+- Reopen the terminal after running `pipx ensurepath`.
+- Check that pipx's application directory is on `PATH`; run `pipx ensurepath`
+  again if needed.
+- Windows: use `where.exe recap`. macOS/Linux: use `command -v recap`.
+- For a development install, activate `.venv` before running `recap`.
 
 ## Quick start
 
@@ -87,5 +198,12 @@ recap export --output all-notes.md
 
 ## Data location
 
-Recap stores its SQLite database at `~/.recap/recap.db` (for example,
-`C:\Users\<you>\.recap\recap.db` on Windows).
+Recap creates its SQLite database automatically at `~/.recap/recap.db`. No
+configuration file or environment variable is required.
+
+- Windows: `C:\Users\<you>\.recap\recap.db`
+- macOS: `/Users/<you>/.recap/recap.db`
+- Linux: `/home/<you>/.recap/recap.db`
+
+Back up this database file to preserve your notes. You can also export notes to
+Markdown or plain text with `recap export`.
