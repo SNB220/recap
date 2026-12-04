@@ -148,6 +148,20 @@ class Database:
         )
         return [row[0] for row in cursor.fetchall()]
 
+    def get_notes_for_tool(self, tool_id: int) -> List[Tuple[str, str]]:
+        """Get all notes for a tool as (tag_name, content) pairs."""
+        cursor = self.execute(
+            """
+            SELECT tags.tag_name, notes.content
+            FROM notes
+            JOIN tags ON notes.tag_id = tags.id
+            WHERE tags.tool_id = ?
+            ORDER BY tags.tag_name, notes.created_at
+            """,
+            (tool_id,),
+        )
+        return cursor.fetchall()
+
     def get_latest_note(self, tag_id: int) -> Optional[str]:
         """Get the most recent note for a tag."""
         cursor = self.execute(

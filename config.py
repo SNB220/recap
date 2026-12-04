@@ -20,6 +20,8 @@ MESSAGES = {
     "help": f"""
 Examples:
   recap add nmap --tag basics --content "Service detection reference"
+  recap list
+  recap nmap
   recap show nmap --tag basics
   recap find "service detection" --tool nmap
   recap remove nmap --tag old --yes

@@ -147,7 +147,9 @@ If your shell reports that `recap` is not found:
 ```console
 recap add nmap --tag basics --content "Service detection reference"
 recap add wireshark --tag filters
+recap list
 recap tools
+recap nmap
 recap list nmap
 recap show nmap --tag basics
 recap find "service detection" --tool nmap
@@ -164,9 +166,11 @@ in the interactive prompt.
 | Command | Purpose |
 | --- | --- |
 | `recap add TOOL [--tag TAG] [--content TEXT]` | Save a note (`save` is an alias). |
+| `recap list` | List all saved notes with their tool names and tags. |
 | `recap list TOOL [--quick]` | List a tool's tags (`tags` is an alias). |
 | `recap tools` | List all tools that have saved notes. |
-| `recap show TOOL --tag TAG` | Display notes for a tag (`notes` is an alias). |
+| `recap TOOL` | Display all saved notes for that tool. |
+| `recap show TOOL [--tag TAG]` | Display all notes for a tool, or filter by tag (`notes` is an alias). |
 | `recap find QUERY [--tool TOOL] [--tag TAG] [--limit N]` | Search notes (`search` is an alias; default limit is 20). |
 | `recap remove TOOL --tag TAG [--yes]` | Delete a tag and its notes (`delete` is an alias). |
 | `recap export [TOOL] [--format md\|txt] [--output PATH]` | Export a tool or the full library. |
@@ -180,6 +184,9 @@ corresponding long options.
 ```console
 # Add a note without specifying a tag (uses "general")
 recap add git --content "Useful command reference"
+
+# List all saved notes with their tool names and tags
+recap list
 
 # Append or replace a tag's current note
 recap add git --tag basics --content "Another note"

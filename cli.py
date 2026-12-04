@@ -1,6 +1,7 @@
 """CLI command handling for Recap."""
 
 import argparse
+import sys
 from typing import Optional
 from db import Database
 from config import APP_DESCRIPTION, MESSAGES, APP_VERSION
@@ -44,9 +45,9 @@ class RecapCLI:
         )
 
         list_parser = subparsers.add_parser(
-            "list", aliases=["tags"], help="List tags for a tool (alias: tags)"
+            "list", aliases=["tags"], help="List all notes, or tags for a tool (alias: tags)"
         )
-        list_parser.add_argument("tool", help="Tool name")
+        list_parser.add_argument("tool", nargs="?", help="Tool name")
         list_parser.add_argument(
             "-q", "--quick", action="store_true", help="Print tags on one line"
         )
@@ -54,10 +55,10 @@ class RecapCLI:
         subparsers.add_parser("tools", help="List all tools with saved notes")
 
         show_parser = subparsers.add_parser(
-            "show", aliases=["notes"], help="Show notes for a tool and tag (alias: notes)"
+            "show", aliases=["notes"], help="Show a tool's notes, optionally filtered by tag"
         )
         show_parser.add_argument("tool", help="Tool name")
-        show_parser.add_argument("-t", "--tag", required=True, help="Tag name")
+        show_parser.add_argument("-t", "--tag", help="Show notes for this tag only")
 
         remove_parser = subparsers.add_parser(
             "remove", aliases=["delete"], help="Delete a tag and its notes (alias: delete)"
@@ -104,7 +105,28 @@ class RecapCLI:
     def run(self, args: list = None) -> int:
         """Run CLI with given arguments. Returns exit code."""
         try:
-            parsed_args = self.parser.parse_args(args)
+            command_args = list(args) if args is not None else sys.argv[1:]
+            commands = {
+                "add",
+                "save",
+                "list",
+                "tags",
+                "tools",
+                "show",
+                "notes",
+                "remove",
+                "delete",
+                "find",
+                "search",
+                "export",
+            }
+            if (
+                command_args
+                and not command_args[0].startswith("-")
+                and command_args[0] not in commands
+            ):
+                command_args.insert(0, "show")
+            parsed_args = self.parser.parse_args(command_args)
 
             if not parsed_args.command:
                 self.parser.print_help()
@@ -207,7 +229,19 @@ class RecapCLI:
         return 0
 
     def cmd_list(self, args) -> int:
-        """Handle list command."""
+        """List every note, or tags for a specified tool."""
+        if args.tool is None:
+            notes = self.db.get_all_notes_by_tag()
+            if not notes:
+                print("No notes have been saved yet.")
+                return 0
+
+            print(f"Notes ({len(notes)}):")
+            for tool_name, tag_name, content in notes:
+                print(f"\n{tool_name} / {tag_name}:")
+                print(content)
+            return 0
+
         tool_name = args.tool.strip()
 
         if not self.db.tool_exists(tool_name):
@@ -246,13 +280,29 @@ class RecapCLI:
     def cmd_show(self, args) -> int:
         """Handle show command."""
         tool_name = args.tool.strip()
-        tag_name = args.tag.strip()
 
         if not self.db.tool_exists(tool_name):
             print(f"Tool '{tool_name}' not found.")
             return 1
 
         tool_id = self.db.get_or_create_tool(tool_name)
+
+        if args.tag is None:
+            notes = self.db.get_notes_for_tool(tool_id)
+            if not notes:
+                print(f"No notes found for tool '{tool_name}'.")
+                return 0
+
+            print(f"\n{'='*60}")
+            print(f"Notes for {tool_name}")
+            print(f"{'='*60}")
+            for tag_name, content in notes:
+                print(f"\n{tool_name} / {tag_name}:")
+                print(content)
+            print(f"{'='*60}\n")
+            return 0
+
+        tag_name = args.tag.strip()
 
         if not self.db.tag_exists(tool_id, tag_name):
             print(f"Tag '{tag_name}' not found for tool '{tool_name}'.")
