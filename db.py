@@ -170,18 +170,40 @@ class Database:
         )
         return cursor.fetchall()
 
-    def search_notes(self, keyword: str) -> List[Tuple[str, str, str]]:
+    def search_notes(
+        self,
+        keyword: str,
+        tool_name: Optional[str] = None,
+        tag_name: Optional[str] = None,
+        limit: Optional[int] = None,
+    ) -> List[Tuple[str, str, str]]:
         """Search notes by keyword. Returns list of (tool_name, tag_name, content)."""
-        cursor = self.execute(
-            """
+        conditions = ["(notes.content LIKE ? OR tags.tag_name LIKE ?)"]
+        params: List[object] = [f"%{keyword}%", f"%{keyword}%"]
+
+        if tool_name:
+            conditions.append("tools.tool_name = ?")
+            params.append(tool_name)
+        if tag_name:
+            conditions.append("tags.tag_name = ?")
+            params.append(tag_name)
+
+        query = """
             SELECT tools.tool_name, tags.tag_name, notes.content
             FROM notes
             JOIN tags ON notes.tag_id = tags.id
             JOIN tools ON tags.tool_id = tools.id
-            WHERE notes.content LIKE ? OR tags.tag_name LIKE ?
+            WHERE {}
             ORDER BY tools.tool_name, tags.tag_name
-        """,
-            (f"%{keyword}%", f"%{keyword}%"),
+        """.format(" AND ".join(conditions))
+
+        if limit is not None:
+            query += " LIMIT ?"
+            params.append(limit)
+
+        cursor = self.execute(
+            query,
+            tuple(params),
         )
         return cursor.fetchall()
 

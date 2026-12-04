@@ -1,6 +1,5 @@
 """Configuration and constants for Recap Tool."""
 
-import os
 from pathlib import Path
 
 # Database configuration
@@ -10,36 +9,21 @@ DB_PATH = DB_DIR / "recap.db"
 
 # Application metadata
 APP_NAME = "Recap"
-APP_VERSION = "1.0.0"
-APP_DESCRIPTION = "Save and organize quick reference notes for tools by tool name and tags"
+APP_VERSION = "1.1.0"
+APP_DESCRIPTION = (
+    "A simple local library for saving, organizing, searching, and exporting notes."
+)
 
 # UI Messages
 MESSAGES = {
     "welcome": f"Welcome to {APP_NAME} v{APP_VERSION}",
     "help": f"""
-{APP_NAME} v{APP_VERSION}
-{APP_DESCRIPTION}
-
-USAGE:
-    recap save <tool_name> -t <tag_name>        Save a new note for a tool with a tag
-    recap list <tool_name>                      List all tags for a tool
-    recap notes <tool_name> -t <tag_name>       Display notes for a tool and tag
-    recap tags <tool_name>                      Show all tags for a tool
-    recap delete <tool_name> -t <tag_name>      Delete a tag and its notes
-    recap search <keyword>                      Search all notes by keyword
-    recap --help                                Show this help message
-
-FLAGS:
-    -t, --tag <name>        Tag name for organizing notes
-    -c, --content <text>    Direct content (non-interactive save)
-    -q, --quick             Quick view mode
-    --help                  Show help
-
-EXAMPLES:
-    recap save nmap -t basic
-    recap list nmap
-    recap notes nmap -t basic
-    recap search "syn"
+Examples:
+  recap add nmap --tag basics --content "Service detection reference"
+  recap show nmap --tag basics
+  recap find "service detection" --tool nmap
+  recap remove nmap --tag old --yes
+  recap export --format md --output notes.md
 """,
 }
 

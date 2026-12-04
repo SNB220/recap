@@ -4,8 +4,8 @@ from setuptools import setup
 
 setup(
     name='recap',
-    version='1.0.0',
-    description='Save and organize quick reference notes for tools',
+    version='1.1.0',
+    description='A local-first command-line notebook for reference notes',
     author='SNB',
     py_modules=['main', 'cli', 'db', 'config'],
     entry_points={

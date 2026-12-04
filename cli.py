@@ -1,14 +1,13 @@
 """CLI command handling for Recap."""
 
 import argparse
-import sys
 from typing import Optional
 from db import Database
-from config import MESSAGES, APP_VERSION
+from config import APP_DESCRIPTION, MESSAGES, APP_VERSION
 
 
 class RecapCLI:
-    """Command-line interface for Panmen Tool Recap."""
+    """Command-line interface for Recap."""
 
     def __init__(self):
         """Initialize CLI with database."""
@@ -19,7 +18,8 @@ class RecapCLI:
         """Create and configure argument parser."""
         parser = argparse.ArgumentParser(
             prog="recap",
-            description=MESSAGES["help"],
+            description=APP_DESCRIPTION,
+            epilog=MESSAGES["help"].strip(),
             formatter_class=argparse.RawDescriptionHelpFormatter,
         )
 
@@ -27,48 +27,79 @@ class RecapCLI:
 
         subparsers = parser.add_subparsers(dest="command", help="Commands")
 
-        # Save command
-        save_parser = subparsers.add_parser("save", help="Save a note for a tool")
-        save_parser.add_argument("tool", help="Tool name (e.g., nmap, wireshark)")
-        save_parser.add_argument("-t", "--tag", required=True, help="Tag name for organizing notes")
-        save_parser.add_argument(
-            "-c", "--content", help="Note content (if not provided, interactive mode)"
+        add_parser = subparsers.add_parser(
+            "add", aliases=["save"], help="Add a note (alias: save)"
+        )
+        add_parser.add_argument("tool", help="Name of the tool or subject")
+        add_parser.add_argument(
+            "-t", "--tag", default="general", help="Tag for the note (default: general)"
+        )
+        add_parser.add_argument(
+            "-c", "--content", help="Note text; omit to enter it interactively"
+        )
+        add_parser.add_argument(
+            "--replace",
+            action="store_true",
+            help="Replace the existing note instead of appending to it",
         )
 
-        # List command
-        list_parser = subparsers.add_parser("list", help="List all tags for a tool")
+        list_parser = subparsers.add_parser(
+            "list", aliases=["tags"], help="List tags for a tool (alias: tags)"
+        )
         list_parser.add_argument("tool", help="Tool name")
         list_parser.add_argument(
-            "-q", "--quick", action="store_true", help="Quick view mode"
+            "-q", "--quick", action="store_true", help="Print tags on one line"
         )
 
-        # Notes command
-        notes_parser = subparsers.add_parser("notes", help="Display notes for a tool and tag")
-        notes_parser.add_argument("tool", help="Tool name")
-        notes_parser.add_argument("-t", "--tag", required=True, help="Tag name")
+        subparsers.add_parser("tools", help="List all tools with saved notes")
 
-        # Tags command
-        tags_parser = subparsers.add_parser("tags", help="Show all tags for a tool")
-        tags_parser.add_argument("tool", help="Tool name")
+        show_parser = subparsers.add_parser(
+            "show", aliases=["notes"], help="Show notes for a tool and tag (alias: notes)"
+        )
+        show_parser.add_argument("tool", help="Tool name")
+        show_parser.add_argument("-t", "--tag", required=True, help="Tag name")
 
-        # Delete command
-        delete_parser = subparsers.add_parser("delete", help="Delete a tag and its notes")
-        delete_parser.add_argument("tool", help="Tool name")
-        delete_parser.add_argument("-t", "--tag", required=True, help="Tag name to delete")
+        remove_parser = subparsers.add_parser(
+            "remove", aliases=["delete"], help="Delete a tag and its notes (alias: delete)"
+        )
+        remove_parser.add_argument("tool", help="Tool name")
+        remove_parser.add_argument("-t", "--tag", required=True, help="Tag to delete")
+        remove_parser.add_argument(
+            "-y", "--yes", action="store_true", help="Skip the confirmation prompt"
+        )
 
-        # Search command
-        search_parser = subparsers.add_parser("search", help="Search all notes by keyword")
-        search_parser.add_argument("keyword", help="Keyword to search for")
+        find_parser = subparsers.add_parser(
+            "find", aliases=["search"], help="Search saved notes (alias: search)"
+        )
+        find_parser.add_argument("keyword", help="Text to search for")
+        find_parser.add_argument("--tool", help="Limit results to a tool")
+        find_parser.add_argument("--tag", help="Limit results to a tag")
+        find_parser.add_argument(
+            "--limit", type=self._positive_int, default=20, help="Maximum results (default: 20)"
+        )
 
         # Export command
         export_parser = subparsers.add_parser("export", help="Export notes to a file")
+        export_parser.add_argument("tool", nargs="?", help="Tool to export (default: all tools)")
         export_parser.add_argument(
-            "tool", nargs="?", help="Tool name (optional; exports all if not specified)"
+            "-f", "--format", choices=["md", "txt"], default="md", help="File format (default: md)"
         )
-        export_parser.add_argument("-f", "--format", choices=["md", "txt"], default="md", help="Export format")
-        export_parser.add_argument("-o", "--output", help="Output file path")
+        export_parser.add_argument(
+            "-o", "--output", help="Output path (default: recap_export.<format>)"
+        )
 
         return parser
+
+    @staticmethod
+    def _positive_int(value: str) -> int:
+        """Parse a positive integer argument."""
+        try:
+            number = int(value)
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError("must be a positive integer") from exc
+        if number <= 0:
+            raise argparse.ArgumentTypeError("must be a positive integer")
+        return number
 
     def run(self, args: list = None) -> int:
         """Run CLI with given arguments. Returns exit code."""
@@ -80,11 +111,17 @@ class RecapCLI:
                 return 0
 
             command = parsed_args.command
-            if hasattr(self, f"cmd_{command}"):
-                return getattr(self, f"cmd_{command}")(parsed_args)
-            else:
-                print(f"Unknown command: {command}")
-                return 1
+            command = {
+                "save": "add",
+                "tags": "list",
+                "notes": "show",
+                "delete": "remove",
+                "search": "find",
+            }.get(command, command)
+            handler = getattr(self, f"cmd_{command}", None)
+            if handler is None:
+                self.parser.error(f"unsupported command: {command}")
+            return handler(parsed_args)
 
         except KeyboardInterrupt:
             print("\nAborted.")
@@ -96,8 +133,8 @@ class RecapCLI:
             self.db.close()
 
     # Command implementations
-    def cmd_save(self, args) -> int:
-        """Handle save command."""
+    def cmd_add(self, args) -> int:
+        """Handle add command."""
         tool_name = args.tool.strip()
         tag_name = args.tag.strip()
         content = args.content
@@ -106,13 +143,11 @@ class RecapCLI:
             print("Error: Tool and tag names cannot be empty.")
             return 1
 
-        # Get or create tool
-        tool_id = self.db.get_or_create_tool(tool_name)
+        tool_id = self.db.get_or_create_tool(tool_name) if self.db.tool_exists(tool_name) else None
+        tag_exists = tool_id is not None and self.db.tag_exists(tool_id, tag_name)
+        interactive = content is None
 
-        # Check if tag exists
-        tag_exists = self.db.tag_exists(tool_id, tag_name)
-
-        if tag_exists and not content:
+        if tag_exists and interactive and not args.replace:
             # Prompt user for merge/replace
             choice = input(
                 f"Tag '{tag_name}' already exists for '{tool_name}'. "
@@ -121,16 +156,15 @@ class RecapCLI:
             if choice == "c":
                 print("Cancelled.")
                 return 0
-        elif not content:
+        elif args.replace:
+            choice = "r"
+        elif interactive:
             choice = "a"  # Default to append for new tags
         else:
             choice = "a"  # Append if content provided via CLI
 
-        # Get or create tag
-        tag_id = self.db.get_or_create_tag(tool_id, tag_name)
-
         # Get content if not provided
-        if not content:
+        if interactive:
             print(f"Enter note content for {tool_name} / {tag_name} (press Enter twice to finish):")
             lines = []
             empty_count = 0
@@ -150,21 +184,25 @@ class RecapCLI:
             print("Error: Content cannot be empty.")
             return 1
 
+        if tool_id is None:
+            tool_id = self.db.get_or_create_tool(tool_name)
+        tag_id = self.db.get_or_create_tag(tool_id, tag_name)
+
         # Save or update note
         if tag_exists and choice == "a":
             # Append to existing notes
             existing = self.db.get_latest_note(tag_id) or ""
             combined = existing + "\n---\n" + content if existing else content
             self.db.update_note(tag_id, combined)
-            print(f"✓ Appended note to {tool_name}/{tag_name}")
+            print(f"Appended note to {tool_name}/{tag_name}")
         elif tag_exists and choice == "r":
             # Replace existing notes
             self.db.update_note(tag_id, content)
-            print(f"✓ Replaced note for {tool_name}/{tag_name}")
+            print(f"Replaced note for {tool_name}/{tag_name}")
         else:
             # New tag
             self.db.save_note(tag_id, content)
-            print(f"✓ Saved note to {tool_name}/{tag_name}")
+            print(f"Saved note to {tool_name}/{tag_name}")
 
         return 0
 
@@ -183,14 +221,30 @@ class RecapCLI:
             print(f"No tags found for tool '{tool_name}'.")
             return 0
 
-        print(f"Tags for '{tool_name}':")
+        if args.quick:
+            print(", ".join(tags))
+            return 0
+
+        print(f"Tags for '{tool_name}' ({len(tags)}):")
         for i, tag in enumerate(tags, 1):
             print(f"  {i}. {tag}")
 
         return 0
 
-    def cmd_notes(self, args) -> int:
-        """Handle notes command."""
+    def cmd_tools(self, _args) -> int:
+        """Handle tools command."""
+        tools = self.db.get_all_tools()
+        if not tools:
+            print("No tools have notes yet. Add one with: recap add <tool>")
+            return 0
+
+        print(f"Tools ({len(tools)}):")
+        for tool in tools:
+            print(f"  {tool}")
+        return 0
+
+    def cmd_show(self, args) -> int:
+        """Handle show command."""
         tool_name = args.tool.strip()
         tag_name = args.tag.strip()
 
@@ -225,29 +279,8 @@ class RecapCLI:
 
         return 0
 
-    def cmd_tags(self, args) -> int:
-        """Handle tags command."""
-        tool_name = args.tool.strip()
-
-        if not self.db.tool_exists(tool_name):
-            print(f"Tool '{tool_name}' not found.")
-            return 1
-
-        tool_id = self.db.get_or_create_tool(tool_name)
-        tags = self.db.get_tags_for_tool(tool_id)
-
-        if not tags:
-            print(f"No tags found for tool '{tool_name}'.")
-            return 0
-
-        print(f"Tags for '{tool_name}':")
-        for tag in tags:
-            print(f"  • {tag}")
-
-        return 0
-
-    def cmd_delete(self, args) -> int:
-        """Handle delete command."""
+    def cmd_remove(self, args) -> int:
+        """Handle remove command."""
         tool_name = args.tool.strip()
         tag_name = args.tag.strip()
 
@@ -261,33 +294,40 @@ class RecapCLI:
             print(f"Tag '{tag_name}' not found for tool '{tool_name}'.")
             return 1
 
-        confirm = input(f"Delete '{tag_name}' from '{tool_name}'? (yes/no): ").strip().lower()
-        if confirm != "yes":
-            print("Cancelled.")
-            return 0
+        if not args.yes:
+            confirm = input(
+                f"Delete '{tag_name}' and its notes from '{tool_name}'? (yes/no): "
+            ).strip().lower()
+            if confirm != "yes":
+                print("Cancelled.")
+                return 0
 
         if self.db.delete_tag(tool_id, tag_name):
-            print(f"✓ Deleted {tool_name}/{tag_name}")
+            print(f"Deleted {tool_name}/{tag_name}")
             return 0
         else:
             print("Error: Failed to delete tag.")
             return 1
 
-    def cmd_search(self, args) -> int:
-        """Handle search command."""
+    def cmd_find(self, args) -> int:
+        """Handle find command."""
         keyword = args.keyword.strip()
 
         if not keyword:
             print("Error: Keyword cannot be empty.")
             return 1
 
-        results = self.db.search_notes(keyword)
+        tool_name = args.tool.strip() if args.tool else None
+        tag_name = args.tag.strip() if args.tag else None
+        results = self.db.search_notes(
+            keyword, tool_name=tool_name, tag_name=tag_name, limit=args.limit
+        )
 
         if not results:
             print(f"No notes found matching '{keyword}'.")
             return 0
 
-        print(f"Search results for '{keyword}':")
+        print(f"Search results for '{keyword}' ({len(results)}):")
         print(f"{'='*60}")
 
         for tool_name, tag_name, content in results:
@@ -306,14 +346,18 @@ class RecapCLI:
         if not output_file:
             output_file = f"recap_export.{export_format}"
 
+        if tool_name and not self.db.tool_exists(tool_name):
+            print(f"Error: Tool '{tool_name}' not found.")
+            return 1
+
         try:
-            with open(output_file, "w") as f:
+            with open(output_file, "w", encoding="utf-8") as f:
                 if export_format == "md":
                     self._export_markdown(f, tool_name)
                 elif export_format == "txt":
                     self._export_text(f, tool_name)
 
-            print(f"✓ Exported to {output_file}")
+            print(f"Exported to {output_file}")
             return 0
         except Exception as e:
             print(f"Error exporting: {e}")
@@ -321,13 +365,9 @@ class RecapCLI:
 
     def _export_markdown(self, f, tool_name: Optional[str]):
         """Export notes to markdown format."""
-        f.write("# Panmen Tool Recap Export\n\n")
+        f.write("# Recap Export\n\n")
 
         if tool_name:
-            if not self.db.tool_exists(tool_name):
-                f.write(f"Tool '{tool_name}' not found.\n")
-                return
-
             tool_id = self.db.get_or_create_tool(tool_name)
             tags = self.db.get_tags_for_tool(tool_id)
 
@@ -361,10 +401,6 @@ class RecapCLI:
         f.write("=" * 60 + "\n\n")
 
         if tool_name:
-            if not self.db.tool_exists(tool_name):
-                f.write(f"Tool '{tool_name}' not found.\n")
-                return
-
             tool_id = self.db.get_or_create_tool(tool_name)
             tags = self.db.get_tags_for_tool(tool_id)
 
