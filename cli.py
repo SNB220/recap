@@ -5,7 +5,7 @@ import os
 import sys
 from typing import Optional
 from db import Database
-from config import APP_DESCRIPTION, MESSAGES, APP_VERSION
+from config import APP_DESCRIPTION, APP_NAME, MESSAGES, APP_VERSION
 
 
 class RecapCLI:
@@ -151,6 +151,191 @@ class RecapCLI:
                 cursor += 1
                 sys.stdout.flush()
 
+    @staticmethod
+    def _read_menu_key() -> str:
+        """Read one menu key, including arrow keys, without line editing."""
+        if os.name == "nt":
+            import msvcrt
+
+            key = msvcrt.getwch()
+            if key in ("\x00", "\xe0"):
+                return {
+                    "H": "up",
+                    "P": "down",
+                    "K": "left",
+                    "M": "right",
+                }.get(msvcrt.getwch(), "")
+            if key == "\r":
+                return "enter"
+            if key == "\x1b":
+                return "escape"
+            if key == "\x03":
+                raise KeyboardInterrupt
+            return key
+
+        import select
+        import termios
+        import tty
+
+        descriptor = sys.stdin.fileno()
+        previous_settings = termios.tcgetattr(descriptor)
+        try:
+            tty.setraw(descriptor)
+            key = os.read(descriptor, 1).decode("utf-8", errors="ignore")
+            if key == "\x1b":
+                if select.select([sys.stdin], [], [], 0.1)[0]:
+                    sequence = os.read(descriptor, 2).decode("ascii", errors="ignore")
+                    return {"[A": "up", "[B": "down", "[C": "right", "[D": "left"}.get(
+                        sequence, "escape"
+                    )
+                return "escape"
+            if key in ("\r", "\n"):
+                return "enter"
+            if key == "\x03":
+                raise KeyboardInterrupt
+            return key
+        finally:
+            termios.tcsetattr(descriptor, termios.TCSADRAIN, previous_settings)
+
+    def _select_menu(self, title: str, options: list) -> Optional[int]:
+        """Display an arrow-key menu and return the selected option index."""
+        selected = 0
+        line_count = len(options) + 2
+
+        def render(redraw: bool = False):
+            if redraw:
+                sys.stdout.write(f"\x1b[{line_count}A")
+            print(title)
+            for index, option in enumerate(options):
+                marker = ">" if index == selected else " "
+                print(f" {marker} {option}")
+            print("  Use Up/Down arrows, Enter to select, Esc to go back or exit.")
+            sys.stdout.flush()
+
+        render()
+        while True:
+            key = self._read_menu_key()
+            if key == "up":
+                selected = (selected - 1) % len(options)
+                render(redraw=True)
+            elif key == "down":
+                selected = (selected + 1) % len(options)
+                render(redraw=True)
+            elif key == "enter":
+                return selected
+            elif key == "escape":
+                return None
+
+    def _run_main_menu(self) -> int:
+        """Offer the command manual or guided interactive mode."""
+        while True:
+            choice = self._select_menu(
+                f"{APP_NAME} {APP_VERSION} - Choose a mode",
+                ["Manual (command reference)", "Interactive (guided menus)"],
+            )
+            if choice is None:
+                print("Goodbye.")
+                return 0
+            if choice == 0:
+                self.parser.print_help()
+                input("Press Enter to return to the menu...")
+            else:
+                self._run_interactive_menu()
+
+    def _run_interactive_menu(self):
+        """Run the guided note-management menu."""
+        options = [
+            "Add a note",
+            "Browse saved notes",
+            "Search notes",
+            "Export notes",
+            "Delete a tag",
+            "Back to mode selection",
+        ]
+        while True:
+            choice = self._select_menu("Interactive mode - What would you like to do?", options)
+            if choice is None or choice == len(options) - 1:
+                return
+
+            actions = [
+                self._interactive_add,
+                self._interactive_browse,
+                self._interactive_search,
+                self._interactive_export,
+                self._interactive_remove,
+            ]
+            actions[choice]()
+            input("\nPress Enter to return to the interactive menu...")
+
+    def _interactive_add(self):
+        tool = input("Tool or subject name: ").strip()
+        if not tool:
+            print("A tool name is required.")
+            return
+        tag = input("Tag [general]: ").strip() or "general"
+        self.cmd_add(argparse.Namespace(tool=tool, tag=tag, content=None, replace=False))
+
+    def _interactive_browse(self):
+        tools = self.db.get_all_tools()
+        if not tools:
+            print("No saved notes to browse yet.")
+            return
+
+        tool_index = self._select_menu("Choose a tool to browse:", tools + ["Back"])
+        if tool_index is None or tool_index == len(tools):
+            return
+
+        tool = tools[tool_index]
+        tool_id = self.db.get_or_create_tool(tool)
+        tags = self.db.get_tags_for_tool(tool_id)
+        tag_index = self._select_menu(
+            f"Choose notes for {tool}:",
+            ["All notes for this tool"] + tags,
+        )
+        if tag_index is None:
+            return
+        tag = None if tag_index == 0 else tags[tag_index - 1]
+        self.cmd_show(argparse.Namespace(tool=tool, tag=tag))
+
+    def _interactive_search(self):
+        keyword = input("Search text: ").strip()
+        if keyword:
+            self.cmd_find(
+                argparse.Namespace(keyword=keyword, tool=None, tag=None, limit=20)
+            )
+        else:
+            print("Search text cannot be empty.")
+
+    def _interactive_export(self):
+        tool = input("Tool name (leave blank to export all): ").strip() or None
+        format_index = self._select_menu("Choose an export format:", ["Markdown", "Plain text"])
+        if format_index is None:
+            return
+        export_format = "md" if format_index == 0 else "txt"
+        output = input(f"Output file [recap_export.{export_format}]: ").strip() or None
+        self.cmd_export(
+            argparse.Namespace(tool=tool, format=export_format, output=output)
+        )
+
+    def _interactive_remove(self):
+        tools = self.db.get_all_tools()
+        if not tools:
+            print("No saved notes to delete.")
+            return
+
+        tool_index = self._select_menu("Choose a tool:", tools + ["Back"])
+        if tool_index is None or tool_index == len(tools):
+            return
+
+        tool = tools[tool_index]
+        tool_id = self.db.get_or_create_tool(tool)
+        tags = self.db.get_tags_for_tool(tool_id)
+        tag_index = self._select_menu(f"Choose a tag to delete from {tool}:", tags + ["Back"])
+        if tag_index is None or tag_index == len(tags):
+            return
+
+        self.cmd_remove(argparse.Namespace(tool=tool, tag=tags[tag_index], yes=False))
+
     def run(self, args: list = None) -> int:
         """Run CLI with given arguments. Returns exit code."""
         try:
@@ -178,6 +363,8 @@ class RecapCLI:
             parsed_args = self.parser.parse_args(command_args)
 
             if not parsed_args.command:
+                if sys.stdin.isatty():
+                    return self._run_main_menu()
                 self.parser.print_help()
                 return 0
 
