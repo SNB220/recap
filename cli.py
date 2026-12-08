@@ -1,6 +1,7 @@
 """CLI command handling for Recap."""
 
 import argparse
+import os
 import sys
 from typing import Optional
 from db import Database
@@ -102,6 +103,54 @@ class RecapCLI:
             raise argparse.ArgumentTypeError("must be a positive integer")
         return number
 
+    @staticmethod
+    def _read_note_line() -> str:
+        """Read a note line without exposing prior lines through console history."""
+        if os.name != "nt" or not sys.stdin.isatty():
+            return input()
+
+        import msvcrt
+
+        characters = []
+        cursor = 0
+        while True:
+            char = msvcrt.getwch()
+
+            if char in ("\x00", "\xe0"):
+                key = msvcrt.getwch()
+                if key == "K" and cursor > 0:
+                    sys.stdout.write("\b")
+                    cursor -= 1
+                elif key == "M" and cursor < len(characters):
+                    sys.stdout.write(characters[cursor])
+                    cursor += 1
+                elif key == "S" and cursor < len(characters):
+                    del characters[cursor]
+                    tail = "".join(characters[cursor:])
+                    sys.stdout.write(tail + " " + "\b" * (len(tail) + 1))
+                sys.stdout.flush()
+                continue
+
+            if char in ("\r", "\n"):
+                sys.stdout.write("\n")
+                return "".join(characters)
+            if char == "\x03":
+                raise KeyboardInterrupt
+            if char == "\x08":
+                if cursor > 0:
+                    del characters[cursor - 1]
+                    cursor -= 1
+                    tail = "".join(characters[cursor:])
+                    sys.stdout.write("\b" + tail + " " + "\b" * (len(tail) + 1))
+                    sys.stdout.flush()
+                continue
+            if char.isprintable():
+                characters.insert(cursor, char)
+                tail = "".join(characters[cursor + 1 :])
+                sys.stdout.write(char + tail + "\b" * len(tail))
+                cursor += 1
+                sys.stdout.flush()
+
     def run(self, args: list = None) -> int:
         """Run CLI with given arguments. Returns exit code."""
         try:
@@ -191,7 +240,7 @@ class RecapCLI:
             lines = []
             empty_count = 0
             while True:
-                line = input()
+                line = self._read_note_line()
                 if line == "":
                     empty_count += 1
                     if empty_count >= 2:
