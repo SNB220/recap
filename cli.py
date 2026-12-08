@@ -268,11 +268,53 @@ class RecapCLI:
             input("\nPress Enter to return to the interactive menu...")
 
     def _interactive_add(self):
-        tool = input("Tool or subject name: ").strip()
+        tools = self.db.get_all_tools()
+        if tools:
+            action = self._select_menu(
+                "Where would you like to save the note?",
+                ["Choose an existing tool", "Create a new tool", "Back"],
+            )
+            if action is None or action == 2:
+                return
+
+            if action == 0:
+                tool_index = self._select_menu("Choose an existing tool:", tools + ["Back"])
+                if tool_index is None or tool_index == len(tools):
+                    return
+                tool = tools[tool_index]
+            else:
+                tool = input("New tool name: ").strip()
+        else:
+            print("No tools are saved yet. Create your first tool.")
+            tool = input("Tool name: ").strip()
+
         if not tool:
             print("A tool name is required.")
             return
-        tag = input("Tag [general]: ").strip() or "general"
+
+        tags = []
+        if tool in tools:
+            tool_id = self.db.get_or_create_tool(tool)
+            tags = self.db.get_tags_for_tool(tool_id)
+
+        if tags:
+            tag_index = self._select_menu(
+                f"Choose a tag for {tool}:",
+                tags + ["Create a new tag", "Back"],
+            )
+            if tag_index is None or tag_index == len(tags) + 1:
+                return
+            if tag_index == len(tags):
+                tag = input("New tag name: ").strip()
+            else:
+                tag = tags[tag_index]
+        else:
+            tag = input("Tag [general]: ").strip() or "general"
+
+        if not tag:
+            print("A tag name is required.")
+            return
+
         self.cmd_add(argparse.Namespace(tool=tool, tag=tag, content=None, replace=False))
 
     def _interactive_browse(self):
