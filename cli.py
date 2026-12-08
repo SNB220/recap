@@ -293,6 +293,7 @@ class RecapCLI:
             return
 
         tags = []
+        append_existing = False
         if tool in tools:
             tool_id = self.db.get_or_create_tool(tool)
             tags = self.db.get_tags_for_tool(tool_id)
@@ -308,6 +309,7 @@ class RecapCLI:
                 tag = input("New tag name: ").strip()
             else:
                 tag = tags[tag_index]
+                append_existing = True
         else:
             tag = input("Tag [general]: ").strip() or "general"
 
@@ -315,7 +317,15 @@ class RecapCLI:
             print("A tag name is required.")
             return
 
-        self.cmd_add(argparse.Namespace(tool=tool, tag=tag, content=None, replace=False))
+        self.cmd_add(
+            argparse.Namespace(
+                tool=tool,
+                tag=tag,
+                content=None,
+                replace=False,
+                append_existing=append_existing,
+            )
+        )
 
     def _interactive_browse(self):
         tools = self.db.get_all_tools()
@@ -446,8 +456,9 @@ class RecapCLI:
         tool_id = self.db.get_or_create_tool(tool_name) if self.db.tool_exists(tool_name) else None
         tag_exists = tool_id is not None and self.db.tag_exists(tool_id, tag_name)
         interactive = content is None
+        append_existing = getattr(args, "append_existing", False)
 
-        if tag_exists and interactive and not args.replace:
+        if tag_exists and interactive and not args.replace and not append_existing:
             # Prompt user for merge/replace
             choice = input(
                 f"Tag '{tag_name}' already exists for '{tool_name}'. "
