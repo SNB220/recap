@@ -131,6 +131,23 @@ class Database:
         self.commit()
         return True
 
+    def delete_tool(self, tool_name: str) -> bool:
+        """Delete a tool and all of its tags and notes."""
+        cursor = self.execute("SELECT id FROM tools WHERE tool_name = ?", (tool_name,))
+        tool_row = cursor.fetchone()
+        if not tool_row:
+            return False
+
+        tool_id = tool_row[0]
+        self.execute(
+            "DELETE FROM notes WHERE tag_id IN (SELECT id FROM tags WHERE tool_id = ?)",
+            (tool_id,),
+        )
+        self.execute("DELETE FROM tags WHERE tool_id = ?", (tool_id,))
+        self.execute("DELETE FROM tools WHERE id = ?", (tool_id,))
+        self.commit()
+        return True
+
     # Note operations
     def save_note(self, tag_id: int, content: str) -> int:
         """Save a note for a tag. Returns note_id."""

@@ -70,6 +70,16 @@ class RecapCLI:
             "-y", "--yes", action="store_true", help="Skip the confirmation prompt"
         )
 
+        remove_tool_parser = subparsers.add_parser(
+            "remove-tool",
+            aliases=["delete-tool"],
+            help="Delete a tool and all its tags and notes",
+        )
+        remove_tool_parser.add_argument("tool", help="Tool to delete")
+        remove_tool_parser.add_argument(
+            "-y", "--yes", action="store_true", help="Skip the confirmation prompt"
+        )
+
         find_parser = subparsers.add_parser(
             "find", aliases=["search"], help="Search saved notes (alias: search)"
         )
@@ -250,6 +260,7 @@ class RecapCLI:
             "Search notes",
             "Export notes",
             "Delete a tag",
+            "Delete a tool",
             "Back to mode selection",
         ]
         while True:
@@ -263,6 +274,7 @@ class RecapCLI:
                 self._interactive_search,
                 self._interactive_export,
                 self._interactive_remove,
+                self._interactive_remove_tool,
             ]
             actions[choice]()
             input("\nPress Enter to return to the interactive menu...")
@@ -388,6 +400,18 @@ class RecapCLI:
 
         self.cmd_remove(argparse.Namespace(tool=tool, tag=tags[tag_index], yes=False))
 
+    def _interactive_remove_tool(self):
+        tools = self.db.get_all_tools()
+        if not tools:
+            print("No tools to delete.")
+            return
+
+        tool_index = self._select_menu("Choose a tool to delete:", tools + ["Back"])
+        if tool_index is None or tool_index == len(tools):
+            return
+
+        self.cmd_remove_tool(argparse.Namespace(tool=tools[tool_index], yes=False))
+
     def run(self, args: list = None) -> int:
         """Run CLI with given arguments. Returns exit code."""
         try:
@@ -402,6 +426,8 @@ class RecapCLI:
                 "notes",
                 "remove",
                 "delete",
+                "remove-tool",
+                "delete-tool",
                 "find",
                 "search",
                 "export",
@@ -426,9 +452,10 @@ class RecapCLI:
                 "tags": "list",
                 "notes": "show",
                 "delete": "remove",
+                "delete-tool": "remove-tool",
                 "search": "find",
             }.get(command, command)
-            handler = getattr(self, f"cmd_{command}", None)
+            handler = getattr(self, f"cmd_{command.replace('-', '_')}", None)
             if handler is None:
                 self.parser.error(f"unsupported command: {command}")
             return handler(parsed_args)
@@ -647,6 +674,30 @@ class RecapCLI:
         else:
             print("Error: Failed to delete tag.")
             return 1
+
+    def cmd_remove_tool(self, args) -> int:
+        """Handle remove-tool command."""
+        tool_name = args.tool.strip()
+        if not tool_name:
+            print("Error: Tool name cannot be empty.")
+            return 1
+        if not self.db.tool_exists(tool_name):
+            print(f"Tool '{tool_name}' not found.")
+            return 1
+
+        if not args.yes:
+            confirm = input(
+                f"Delete tool '{tool_name}' and all its tags and notes? (yes/no): "
+            ).strip().lower()
+            if confirm != "yes":
+                print("Cancelled.")
+                return 0
+
+        if self.db.delete_tool(tool_name):
+            print(f"Deleted tool '{tool_name}' and all its tags and notes.")
+            return 0
+        print(f"Error: Failed to delete tool '{tool_name}'.")
+        return 1
 
     def cmd_find(self, args) -> int:
         """Handle find command."""
