@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import re
 import sys
 from typing import Optional
 from db import Database
@@ -718,13 +719,31 @@ class RecapCLI:
             return 0
 
         print(f"Search results for '{keyword}' ({len(results)}):")
-        print(f"{'='*60}")
 
+        use_color = (
+            sys.stdout.isatty()
+            and "NO_COLOR" not in os.environ
+            and os.environ.get("TERM") != "dumb"
+        )
+        matcher = re.compile(re.escape(keyword), re.IGNORECASE)
         for tool_name, tag_name, content in results:
-            print(f"\n{tool_name} / {tag_name}:")
-            print(f"{content[:200]}{'...' if len(content) > 200 else ''}")
+            print(f"\n{tool_name} / {tag_name}")
+            matching_lines = [
+                line for line in content.splitlines() if matcher.search(line)
+            ]
+            if not matching_lines:
+                print("  (matched tag; no matching text line)")
+                continue
 
-        print(f"{'='*60}\n")
+            for line in matching_lines:
+                if use_color:
+                    line = matcher.sub(
+                        lambda match: f"\033[1;33m{match.group(0)}\033[0m",
+                        line,
+                    )
+                print(f"  {line}")
+
+        print()
         return 0
 
     def cmd_export(self, args) -> int:
